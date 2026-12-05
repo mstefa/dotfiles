@@ -1,0 +1,12 @@
+[
+  {
+    "name": "Search DuckDuckGo",
+    "link": "https://duckduckgo.com/?q={argument}",
+    "icon": "link"
+  },
+  {
+    "name": "Search Google",
+    "link": "https://google.com/search?q={argument}",
+    "icon": "link"
+  }
+]

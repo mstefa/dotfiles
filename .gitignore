@@ -1,0 +1,9 @@
+# Full Raycast snapshots include chats, notes, and clipboard history.
+/apps/raycast/private/
+
+# Zim downloads plugins declared in shell/zsh/.zimrc.
+/shell/zsh/.zim/modules/
+
+# Python bytecode
+__pycache__/
+*.pyc

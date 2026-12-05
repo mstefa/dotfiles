@@ -17,3 +17,5 @@
     ~/bin/sed: /opt/homebrew/bin/gsed
     ~/bin/touch: /opt/homebrew/bin/gtouch
     ~/bin/zsh: /opt/homebrew/bin/zsh
+    "~/Library/Application Support/superfile/config.toml": apps/superfile/config.toml
+    "~/Library/Application Support/superfile/hotkeys.toml": apps/superfile/hotkeys.toml

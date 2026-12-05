@@ -26,6 +26,7 @@ alias gl='$DOTLY_PATH/bin/dot git pretty-log'
 
 # Utils
 alias k='kill -9'
+alias vim='nvim'
 alias i.='(idea $PWD &>/dev/null &)'
 alias c.='(code $PWD &>/dev/null &)'
 alias a.='(agy-ide $PWD &>/dev/null &)'

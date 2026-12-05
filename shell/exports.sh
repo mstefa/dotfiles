@@ -53,6 +53,8 @@ path=(
 	"/usr/bin"
 	"/usr/sbin"
 	"/sbin"
+	$path
 )
 
+typeset -U path  # remove duplicates
 export path

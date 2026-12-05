@@ -1,0 +1,32 @@
+[
+  {
+    "name": "color-picker",
+    "title": "Color Picker",
+    "author": "thomas"
+  },
+  {
+    "name": "google-chrome",
+    "title": "Google Chrome",
+    "author": "Codely"
+  },
+  {
+    "name": "kill-process",
+    "title": "Kill Process",
+    "author": "rolandleth"
+  },
+  {
+    "name": "slack",
+    "title": "Slack",
+    "author": "mommertf"
+  },
+  {
+    "name": "timers",
+    "title": "Timers",
+    "author": "ThatNerd"
+  },
+  {
+    "name": "visual-studio-code",
+    "title": "Visual Studio Code",
+    "author": "thomas"
+  }
+]

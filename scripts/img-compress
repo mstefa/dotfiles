@@ -1,0 +1,193 @@
+#!/bin/bash
+# img-compress — Compress images reducing file size while preserving dimensions.
+# Uses macOS native sips + ffmpeg as fallback.
+#
+# Usage:
+#   img-compress <file|dir> [--quality 70] [--max-size 500K] [--recursive]
+#
+# Examples:
+#   img-compress photo.jpg                    # Compress to 70% quality (default)
+#   img-compress photo.png --quality 50       # Compress to 50% quality
+#   img-compress ./images --max-size 500K     # Compress all images under 500KB
+#   img-compress ./images --recursive         # Process subdirectories too
+
+set -euo pipefail
+
+QUALITY=70
+MAX_SIZE=""
+RECURSIVE=false
+TARGET=""
+PROCESSED=0
+SAVED_TOTAL=0
+
+usage() {
+  echo "Usage: img-compress <file|dir> [--quality 70] [--max-size 500K] [--recursive]"
+  echo ""
+  echo "Options:"
+  echo "  --quality N      JPEG/WebP quality 1-100 (default: 70)"
+  echo "  --max-size SIZE  Target max file size (e.g., 500K, 1M)"
+  echo "  --recursive      Process subdirectories"
+  echo "  --help           Show this help"
+  exit 0
+}
+
+parse_size() {
+  local size="$1"
+  local num="${size%[KkMmGg]*}"
+  local unit="${size##*[0-9]}"
+  unit=$(echo "$unit" | tr '[:lower:]' '[:upper:]')
+  case "$unit" in
+    K) echo $((num * 1024)) ;;
+    M) echo $((num * 1024 * 1024)) ;;
+    G) echo $((num * 1024 * 1024 * 1024)) ;;
+    *) echo "$num" ;;
+  esac
+}
+
+human_size() {
+  local bytes=$1
+  if (( bytes >= 1048576 )); then
+    echo "$(echo "scale=1; $bytes / 1048576" | bc)MB"
+  elif (( bytes >= 1024 )); then
+    echo "$(echo "scale=1; $bytes / 1024" | bc)KB"
+  else
+    echo "${bytes}B"
+  fi
+}
+
+compress_file() {
+  local file="$1"
+  local ext="${file##*.}"
+  ext=$(echo "$ext" | tr '[:upper:]' '[:lower:]')
+
+  # Skip non-image files
+  case "$ext" in
+    jpg|jpeg|png|webp|tiff|tif|heic) ;;
+    *) return 0 ;;
+  esac
+
+  local original_size
+  original_size=$(stat -f%z "$file" 2>/dev/null || stat -c%s "$file" 2>/dev/null)
+
+  # Skip if already under max-size
+  if [[ -n "$MAX_SIZE" ]]; then
+    local max_bytes
+    max_bytes=$(parse_size "$MAX_SIZE")
+    if (( original_size <= max_bytes )); then
+      return 0
+    fi
+  fi
+
+  # Build output filename: name_compressed.ext
+  local dir name out_file
+  dir=$(dirname "$file")
+  name="${file%.*}"
+  out_file="${name}_compressed.${ext}"
+
+  # Skip if compressed version already exists
+  if [[ -f "$out_file" ]]; then
+    echo "  ⏭  $(basename "$out_file") — already exists, skipping"
+    return 0
+  fi
+
+  local success=false
+
+  case "$ext" in
+    jpg|jpeg)
+      sips -s formatOptions "$QUALITY" "$file" --out "$out_file" > /dev/null 2>&1 && success=true
+      ;;
+    png)
+      if command -v ffmpeg &> /dev/null; then
+        ffmpeg -y -i "$file" -q:v "$((100 - QUALITY))" "$out_file" > /dev/null 2>&1 && success=true
+      else
+        sips -s format png "$file" --out "$out_file" > /dev/null 2>&1 && success=true
+      fi
+      ;;
+    webp)
+      if command -v ffmpeg &> /dev/null; then
+        ffmpeg -y -i "$file" -quality "$QUALITY" "$out_file" > /dev/null 2>&1 && success=true
+      fi
+      ;;
+    *)
+      if command -v ffmpeg &> /dev/null; then
+        ffmpeg -y -i "$file" -q:v 5 "$out_file" > /dev/null 2>&1 && success=true
+      fi
+      ;;
+  esac
+
+  if $success; then
+    local new_size
+    new_size=$(stat -f%z "$out_file" 2>/dev/null || stat -c%s "$out_file" 2>/dev/null)
+
+    # If max-size set and still over, try lower quality iteratively
+    if [[ -n "$MAX_SIZE" ]]; then
+      local max_bytes
+      max_bytes=$(parse_size "$MAX_SIZE")
+      local q=$QUALITY
+      while (( new_size > max_bytes && q > 10 )); do
+        q=$((q - 10))
+        case "$ext" in
+          jpg|jpeg)
+            sips -s formatOptions "$q" "$file" --out "$out_file" > /dev/null 2>&1
+            ;;
+          *)
+            if command -v ffmpeg &> /dev/null; then
+              ffmpeg -y -i "$file" -q:v "$((31 - (q * 31 / 100)))" "$out_file" > /dev/null 2>&1
+            fi
+            ;;
+        esac
+        new_size=$(stat -f%z "$out_file" 2>/dev/null || stat -c%s "$out_file" 2>/dev/null)
+      done
+    fi
+
+    # Only keep if actually smaller
+    if (( new_size >= original_size )); then
+      rm "$out_file"
+      echo "  ⏭  $(basename "$file") — already optimal ($(human_size "$original_size"))"
+    else
+      local saved=$((original_size - new_size))
+      local pct=$((saved * 100 / original_size))
+      SAVED_TOTAL=$((SAVED_TOTAL + saved))
+      PROCESSED=$((PROCESSED + 1))
+      echo "  ✅ $(basename "$file") → $(basename "$out_file")  $(human_size "$original_size") → $(human_size "$new_size")  (-${pct}%)"
+    fi
+  else
+    rm -f "$out_file"
+    echo "  ❌ $(basename "$file") — compression failed"
+  fi
+}
+
+# Parse arguments
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --quality) QUALITY="$2"; shift 2 ;;
+    --max-size) MAX_SIZE="$2"; shift 2 ;;
+    --recursive) RECURSIVE=true; shift ;;
+    --help|-h) usage ;;
+    *) TARGET="$1"; shift ;;
+  esac
+done
+
+if [[ -z "$TARGET" ]]; then
+  echo "Error: No file or directory specified."
+  usage
+fi
+
+echo "🖼  img-compress | quality: ${QUALITY}% | max-size: ${MAX_SIZE:-none}"
+echo "────────────────────────────────────────"
+
+if [[ -f "$TARGET" ]]; then
+  compress_file "$TARGET"
+elif [[ -d "$TARGET" ]]; then
+  find_opts=(-maxdepth 1)
+  $RECURSIVE && find_opts=()
+  while IFS= read -r -d '' file; do
+    compress_file "$file"
+  done < <(find "$TARGET" "${find_opts[@]}" -type f \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' -o -iname '*.tiff' -o -iname '*.heic' \) -print0 | sort -z)
+else
+  echo "Error: '$TARGET' not found."
+  exit 1
+fi
+
+echo "────────────────────────────────────────"
+echo "📊 Done! ${PROCESSED} files compressed | $(human_size $SAVED_TOTAL) saved"
